@@ -65,6 +65,18 @@ The 500 x 500 row shows the fix takes nothing away: YOLOv9t itself only runs on
 multiples of 32. PyTorch fails there with *"Sizes of tensors must match ...
 Expected size 30 but got size 31"*.
 
+## Checked on a second machine
+
+The same scripts were run on Windows (Python 3.11, torch 2.11.0+cpu,
+onnxruntime 1.27.0): the four exports fail with the same error, and the fixed
+model gives 5/5, 5/5, 5/5, 5/5 and 6/6 matches at the five sizes above (max box
+difference 0.009 px). 500 x 500 is rejected there too.
+
+The fixed ONNX was also checked with EdgeForge, our ONNX export and validation
+toolkit, on that Windows machine: `onnx.checker` (full check) passed, it ran on
+ONNX Runtime, and PyTorch vs ONNX parity passed at 640 x 640 and at a second
+size, 480 x 960 (max box difference 0.0009 px).
+
 ## Root cause
 
 YOLOv9t shrinks the image several times by 2 and later enlarges it again and
@@ -84,6 +96,8 @@ so there is nothing left to solve.
 - `dynamo=True` is the default in torch 2.11, so a plain
   `torch.onnx.export(model, ...)` with a dynamic size takes this path.
 - The error is a math message with no pointer to the model or the fix.
+- Exporting at a fixed size (no dynamic height/width) works, also with
+  `dynamo=True`. The crash only appears once the size is declared dynamic.
 - Ultralytics' own `yolo export format=onnx dynamic=True` does **not** hit it
   today: in ultralytics 8.4.250 it calls the old exporter (`dynamo=False`).
   Any code that calls `torch.onnx.export` directly with the default exporter
@@ -123,9 +137,10 @@ On Linux/macOS use `.venv/bin/python` instead of `.\.venv\Scripts\python`.
 ## Limits
 
 - Measured on one photo (`bus.jpg`, shipped with ultralytics), one model
-  (yolov9t), on CPU (Linux, Python 3.11, torch 2.11.0, onnxruntime 1.27.0,
+  (yolov9t), on CPU (numbers in `results/`: Linux, Python 3.11, torch 2.11.0, onnxruntime 1.27.0,
   onnx 1.24.0, opset 18, ultralytics 8.4.250). Not measured on GPU, TensorRT
-  or a device. Other torch versions may behave differently.
+  or a device. Repeated on Windows with the same
+  versions (see above). Other torch versions may behave differently.
 - Box matching uses confidence 0.25, class-wise NMS IoU 0.45, match IoU 0.5.
 - The range 32..2048 is a choice. Widen `max` if you need larger inputs.
 
